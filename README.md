@@ -1,208 +1,207 @@
 # LLM Evaluation System
 
-> A compact evaluation lab for one RAG pipeline: ask questions about a penguin PDF, score the answers with DeepEval, and compare saved evaluation runs.
+**An evaluation lab for measuring RAG quality, comparing experiments, and inspecting LLM performance.**
 
-![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+A LangChain-based RAG pipeline evaluated against a 20-question penguin research dataset using DeepEval. The project combines automated answer generation, LLM-as-a-judge evaluation, saved experiment results, and a Streamlit dashboard for comparing evaluation runs.
+
+One RAG pipeline. Four evaluation metrics. Three saved experiments.
+
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![DeepEval](https://img.shields.io/badge/Evaluation-DeepEval-147D64)
 ![LangChain](https://img.shields.io/badge/RAG-LangChain-1C3C3C)
 ![OpenAI](https://img.shields.io/badge/Models-OpenAI-412991?logo=openai&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B?logo=streamlit&logoColor=white)
 ![uv](https://img.shields.io/badge/Packages-uv-DE5FE9)
 
-This project evaluates a single LangChain RAG pipeline against 20 question-and-answer pairs about [`pdfs/Penguins_ACL.pdf`](pdfs/Penguins_ACL.pdf). The only active RAG implementation is [`RAG1/`](RAG1/); the [`versions/`](versions/) folders are saved evaluation runs and scripts for that same pipeline.
+## Results
 
-![Streamlit dashboard screenshot from the saved evaluation comparison](screenshots/Screenshot_1.png)
+Three saved evaluation runs against the same 20-question dataset.
 
-## Contents
+| Evaluation Metric | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| Answer Relevancy | 0.988 | **1.000** | **1.000** |
+| Faithfulness | **1.000** | **1.000** | **1.000** |
+| Contextual Relevancy | 0.733 | 0.781 | **0.787** |
+| Correctness | 0.900 | **0.915** | 0.890 |
 
-- [Current Structure](#current-structure)
-- [Saved Results](#saved-results)
-- [How It Works](#how-it-works)
-- [Evaluation Metrics](#evaluation-metrics)
-- [Get Started](#get-started)
-- [Run Evaluations](#run-evaluations)
-- [Dashboard](#dashboard)
-- [Project Map](#project-map)
-- [Practical Notes](#practical-notes)
+<sub>Scores are saved experiment averages, not guaranteed reproducible results. DeepEval's LLM-based judges can produce variations across reruns.</sub>
 
-## Current Structure
+**Key observations**
 
-The project is now organized around these pieces:
+- Answer relevancy reached 1.000 in the second and third runs.
+- Faithfulness remained at 1.000 across all three saved experiments.
+- Contextual relevancy improved from 0.733 to 0.787.
+- Correctness peaked at 0.915 in the second experiment.
 
-| Path | Role |
-|---|---|
-| [`RAG1/`](RAG1/) | The only active RAG implementation |
-| [`pdfs/Penguins_ACL.pdf`](pdfs/Penguins_ACL.pdf) | Source document used for retrieval |
-| [`eval_dataset.jsonl`](eval_dataset.jsonl) | 20 evaluation questions with expected answers |
-| [`versions/v1/`](versions/v1/), [`versions/v2/`](versions/v2/), [`versions/v3/`](versions/v3/) | Saved evaluation runs plus runner, scorer, and summary scripts |
-| [`single_tests/`](single_tests/) | Small DeepEval examples for one metric at a time |
-| [`experiment_v1.jsonl`](experiment_v1.jsonl), [`experiment_v2.jsonl`](experiment_v2.jsonl), [`experiment_v3.jsonl`](experiment_v3.jsonl) | Root-level evaluation summaries |
-| [`dashboard.py`](dashboard.py) | Streamlit dashboard for the three root-level evaluation summaries |
+The three runs are evaluation snapshots of the same RAG implementation, not three separate retrieval architectures.
 
-The `versions/vN` folders are not separate RAG implementations. Each runner imports the same [`RAG1.agent.ask`](RAG1/agent.py) function; only the saved run outputs and script names differ.
+## What you can do with it
 
-## Saved Results
+- **RAG Evaluation** — Run the same 20 questions against the active RAG pipeline and collect generated answers and retrieved contexts.
+- **Answer Relevancy** — Measure how directly generated responses address the original questions.
+- **Faithfulness** — Evaluate whether generated answers are supported by retrieved context.
+- **Contextual Relevancy** — Measure the relevance of retrieved information to the input question.
+- **Correctness** — Compare generated answers against expected reference answers using DeepEval GEval.
+- **Experiment Tracking** — Store evaluation outputs and metric summaries across multiple runs.
+- **Evaluation Dashboard** — Compare saved experiment scores, inspect individual runs, and identify the best-performing run for each metric.
 
-The root evaluation summaries contain one JSON object each, despite the `.jsonl` extension. These are the checked-in averages over 20 cases:
-
-| Summary file | Run label | Saved retriever `k` | Answer relevancy | Faithfulness | Context relevancy | Correctness |
-|---|---|---:|---:|---:|---:|---:|
-| [`experiment_v1.jsonl`](experiment_v1.jsonl) | `experiment_v1_k3` | 3 | 0.988 | 1.000 | 0.733 | 0.900 |
-| [`experiment_v2.jsonl`](experiment_v2.jsonl) | `experiment_v2_k1` | 3 | 1.000 | 1.000 | 0.781 | 0.915 |
-| [`experiment_v3.jsonl`](experiment_v3.jsonl) | `experiment_v3_k2` | 3 | 1.000 | 1.000 | 0.787 | 0.890 |
-
-These are saved snapshots, not guaranteed reproducible scores. DeepEval metrics use LLM judges, so reruns can vary. The dashboard displays the run labels and `retriever_k` values exactly as stored in these summary files.
-
-## How It Works
+## Architecture
 
 ```mermaid
-flowchart LR
-    PDF["pdfs/Penguins_ACL.pdf"] --> Reader["RAG1/file_reader.py"]
-    Reader --> Index["RAG1/indexing.py"]
-    Index --> Store["OpenAI embeddings + InMemoryVectorStore"]
-    Store --> Tool["RAG1/tools.py collecting_info"]
-    Tool --> Agent["RAG1/agent.py"]
-    Data["eval_dataset.jsonl"] --> Runner["versions/vN/eval_runnerN.py"]
-    Agent --> Runner
-    Runner --> Results["resultsN.jsonl"]
-    Results --> Eval["eval_all_metricsN_fast.py"]
-    Eval --> Scored["evaluated_resultsN.jsonl"]
-    Scored --> Summary["evaluation_summaryN.py"]
+flowchart TD
+    PDF[Penguins_ACL.pdf] --> READER[PDF Text Extraction]
+    READER --> CHUNK[Document Chunks]
+    CHUNK --> EMB[OpenAI Embeddings]
+    EMB --> VS[LangChain InMemoryVectorStore]
+
+    Q[Evaluation Dataset - 20 Questions] --> RUNNER[Evaluation Runner]
+    RUNNER --> AGENT[LangChain RAG Agent]
+    AGENT --> TOOL[Retrieval Tool]
+    TOOL --> VS
+
+    VS --> CTX[Retrieved Context]
+    CTX --> LLM[GPT-4o]
+    LLM --> ANSWER[Generated Answer]
+
+    ANSWER --> RESULTS[Evaluation Results]
+    CTX --> RESULTS
+
+    RESULTS --> METRICS[DeepEval Metrics]
+    METRICS --> SCORED[Scored Evaluation Results]
+    SCORED --> SUMMARY[Experiment Summary]
+    SUMMARY --> DASH[Streamlit Dashboard]
 ```
-
-The live RAG path:
-
-1. [`RAG1/file_reader.py`](RAG1/file_reader.py) extracts text blocks from the PDF with PyMuPDF.
-2. [`RAG1/indexing.py`](RAG1/indexing.py) embeds those chunks with `text-embedding-3-large` and stores them in a LangChain `InMemoryVectorStore`.
-3. [`RAG1/tools.py`](RAG1/tools.py) exposes a retrieval tool called `collecting_info`.
-4. [`RAG1/agent.py`](RAG1/agent.py) builds a LangChain agent with `gpt-4o`, calls the retrieval tool, and returns a structured `answer` plus `context`.
-5. The evaluation runner scripts call the same RAG over all 20 dataset rows and save JSONL output.
 
 ## Evaluation Metrics
 
-| Metric | DeepEval implementation | What it checks | Main inputs |
-|---|---|---|---|
-| Answer relevancy | `AnswerRelevancyMetric` | Whether the answer addresses the question | Question, actual answer |
-| Faithfulness | `FaithfulnessMetric` | Whether the answer is supported by the supplied context | Actual answer, retrieval context |
-| Context relevancy | `ContextualRelevancyMetric` | Whether the retrieved context is useful for the question | Question, retrieval context |
-| Correctness | `GEval` | Whether the answer is factually correct against the expected answer | Actual answer, expected answer |
+| Metric | DeepEval Implementation | Evaluation Focus |
+|---|---|---|
+| Answer Relevancy | `AnswerRelevancyMetric` | Question-to-answer relevance |
+| Faithfulness | `FaithfulnessMetric` | Answer support from retrieved context |
+| Contextual Relevancy | `ContextualRelevancyMetric` | Retrieval quality |
+| Correctness | `GEval` | Answer correctness against reference answers |
 
-The metric scripts use a `0.7` threshold. The `*_fast.py` scripts batch the evaluation through `deepeval.evaluate(...)` and write the scored JSONL files.
+All four metrics use a configured threshold of `0.7`.
 
-## Get Started
-
-### Requirements
-
-| Requirement | Why |
-|---|---|
-| Python 3.12+ | Required by [`pyproject.toml`](pyproject.toml) |
-| `uv` | Installs and runs the locked environment |
-| OpenAI API key | Needed for embeddings, answer generation, and DeepEval judge calls |
-
-Install dependencies from the repository root:
-
-```bash
-uv sync
-```
-
-To inspect a saved run without making API calls:
-
-```bash
-cd versions/v2
-uv run python evaluation_summary2.py
-cd ../..
-```
-
-Repeat the same pattern in `versions/v1` or `versions/v3` to summarize another saved run.
-
-## Run Evaluations
-
-Create a `.env` file in the repository root:
-
-```env
-OPENAI_API_KEY=your_openai_api_key_here
-```
-
-Run a single metric example:
-
-```bash
-uv run --env-file .env python single_tests/test_single_eval_answer_relevancy.py
-uv run --env-file .env python single_tests/test_single_eval_faithfulness.py
-uv run --env-file .env python single_tests/test_single_eval_context_relevancy.py
-uv run --env-file .env python single_tests/test_single_eval_correctness.py
-```
-
-Run all 20 cases with one of the saved-run script sets from the repository root:
-
-```bash
-uv run --env-file .env python versions/v3/eval_runner3.py
-uv run --env-file .env python versions/v3/eval_all_metrics3_fast.py
-uv run python versions/v3/evaluation_summary3.py
-```
-
-Change the folder and filename number to use the `v1`, `v2`, or `v3` script set. These scripts all call the same `RAG1` pipeline. When the commands are started from the repository root, the generated `resultsN.jsonl` and `evaluated_resultsN.jsonl` files are written to the root directory. The checked-in saved copies live under `versions/vN/`.
-
-To test a different retrieval size, edit the `k` value in [`RAG1/tools.py`](RAG1/tools.py):
-
-```python
-docs = vectore_store.similarity_search(query, k=2)
-```
-
-Then rerun the runner, scorer, and summary scripts. Update the evaluation summary label so it matches the setting you actually ran.
+The evaluation scripts use DeepEval's batch evaluation interface, with scored outputs stored as JSONL files for subsequent analysis.
 
 ## Dashboard
 
-The Streamlit dashboard reads the three root summaries directly:
+A Streamlit dashboard brings the saved evaluation experiments into one comparison interface.
 
-| File | Displayed as |
-|---|---|
-| [`experiment_v1.jsonl`](experiment_v1.jsonl) | `experiment_v1_k3` |
-| [`experiment_v2.jsonl`](experiment_v2.jsonl) | `experiment_v2_k1` |
-| [`experiment_v3.jsonl`](experiment_v3.jsonl) | `experiment_v3_k2` |
+![Evaluation dashboard comparing saved experiment runs](screenshots/Screenshot_1.png)
 
-Run it from the repository root:
+- **Experiment Comparison** — View metric averages across all three saved runs.
+- **Metric Visualization** — Compare answer relevancy, faithfulness, contextual relevancy, and correctness.
+- **Run Inspector** — Inspect individual experiment labels, retriever configuration, test counts, and metric scores.
+- **Best Metric Scores** — Identify the highest-scoring experiment for each evaluation metric.
+
+![Metric comparison chart](screenshots/Screenshot_4.png)
+
+![Individual experiment inspector](screenshots/Screenshot_2.png)
+
+![Best score by metric](screenshots/Screenshot_3.png)
+
+## Project Structure
+
+```text
+LLM-Evaluation-System/
+│
+├── RAG1/
+│   ├── agent.py                  # LangChain RAG agent
+│   ├── tools.py                  # Retrieval tool and top-k configuration
+│   ├── indexing.py               # Embedding and vector indexing
+│   ├── file_reader.py            # PDF text extraction
+│   ├── prompts.py                # System prompts
+│   └── objects.py                # Structured response schema
+│
+├── pdfs/
+│   └── Penguins_ACL.pdf          # Source research document
+│
+├── versions/
+│   ├── v1/                       # First evaluation run
+│   ├── v2/                       # Second evaluation run
+│   └── v3/                       # Third evaluation run
+│
+├── single_tests/                 # Individual DeepEval metric tests
+├── screenshots/                  # Dashboard screenshots
+├── eval_dataset.jsonl            # 20-question evaluation dataset
+│
+├── experiment_v1.jsonl           # Saved evaluation summary
+├── experiment_v2.jsonl           # Saved evaluation summary
+├── experiment_v3.jsonl           # Saved evaluation summary
+│
+├── dashboard.py                  # Streamlit comparison dashboard
+├── compare_experiments.py        # Experiment comparison helper
+├── save_experiment.py            # Evaluation summary utility
+├── pyproject.toml
+├── uv.lock
+└── README.md
+```
+
+The `versions/v1`, `versions/v2`, and `versions/v3` directories contain evaluation scripts and saved outputs. All three runners import the same `RAG1.agent.ask` implementation.
+
+## Running it
+
+**Requirements:** Python 3.12+, uv, and an OpenAI API key.
+
+```bash
+# Install dependencies
+uv sync
+
+# Configure environment
+# Create .env in the repository root
+OPENAI_API_KEY=your_openai_api_key
+```
+
+### Run an evaluation
+
+```bash
+# Generate RAG responses
+uv run --env-file .env python versions/v3/eval_runner3.py
+
+# Evaluate generated responses
+uv run --env-file .env python versions/v3/eval_all_metrics3_fast.py
+
+# Generate experiment summary
+uv run python versions/v3/evaluation_summary3.py
+```
+
+Use the corresponding scripts in `versions/v1/` or `versions/v2/` to run other experiment configurations.
+
+### Run individual metric tests
+
+```bash
+uv run --env-file .env python single_tests/test_single_eval_answer_relevancy.py
+
+uv run --env-file .env python single_tests/test_single_eval_faithfulness.py
+
+uv run --env-file .env python single_tests/test_single_eval_context_relevancy.py
+
+uv run --env-file .env python single_tests/test_single_eval_correctness.py
+```
+
+### Launch the dashboard
 
 ```bash
 uv run streamlit run dashboard.py
 ```
 
-The first view shows all saved evaluation runs and their four metric averages:
+## Implementation Notes
 
-![Dashboard table of the three saved evaluation runs](screenshots/Screenshot_1.png)
+- **RAG Pipeline:** PyMuPDF, LangChain, OpenAI `text-embedding-3-large`, and `InMemoryVectorStore`.
+- **Generation:** OpenAI GPT-4o with retrieval through the `collecting_info` tool.
+- **Evaluation:** DeepEval with three metric classes and GEval.
+- **Dataset:** 20 question-and-reference-answer pairs based on `Penguins_ACL.pdf`.
+- **Retrieval:** Configured through the `k` parameter in `RAG1/tools.py`.
+- **Storage:** Evaluation results, scored JSONL outputs, and experiment summaries.
+- **Dashboard:** Streamlit reads the three root-level experiment summary files.
 
-The metric comparison chart stacks the four scores for each run:
+## Limitations
 
-![Metric comparison chart for the three saved runs](screenshots/Screenshot_4.png)
-
-Use the run inspector to focus on one saved run at a time:
-
-![Run inspector showing retriever k, test count, and metric scores](screenshots/Screenshot_2.png)
-
-The final table highlights the best saved run for each metric:
-
-![Best score by metric table](screenshots/Screenshot_3.png)
-
-## Project Map
-
-| Path | Purpose |
-|---|---|
-| [`RAG1/agent.py`](RAG1/agent.py) | LangChain agent and `ask(question)` entry point |
-| [`RAG1/tools.py`](RAG1/tools.py) | Retrieval tool and active `k` setting |
-| [`RAG1/indexing.py`](RAG1/indexing.py) | PDF chunk embedding and in-memory vector store setup |
-| [`RAG1/file_reader.py`](RAG1/file_reader.py) | PDF text extraction helper |
-| [`RAG1/prompts.py`](RAG1/prompts.py) | System prompt for the RAG assistant |
-| [`RAG1/objects.py`](RAG1/objects.py) | Pydantic response schema |
-| [`versions/v1/`](versions/v1/) | First saved evaluation run: runner, metric scripts, scored results, summary |
-| [`versions/v2/`](versions/v2/) | Second saved evaluation run: runner, metric scripts, scored results, summary |
-| [`versions/v3/`](versions/v3/) | Third saved evaluation run: runner, metric scripts, scored results, summary |
-| [`single_tests/`](single_tests/) | Standalone DeepEval metric demos |
-| [`compare_experiments.py`](compare_experiments.py) | Helper script with hard-coded comparison filenames |
-| [`save_experiment.py`](save_experiment.py) | Helper script for writing an evaluation summary from evaluated results |
-| [`main.py`](main.py) | Placeholder entry point |
-
-## Practical Notes
-
-- The dataset is intentionally small and centered on one PDF, so treat the results as an evaluation-design exercise rather than a broad benchmark.
-- The vector store is in memory and is rebuilt when [`RAG1/indexing.py`](RAG1/indexing.py) is imported.
-- The runner scripts call OpenAI for embeddings and answer generation; the metric scripts call DeepEval judges. These runs can take time and may incur API costs.
-- Several helper scripts use hard-coded filenames. Check the input and output paths before using them for a new evaluation run.
+- Evaluation is limited to one research PDF and a 20-question dataset.
+- The vector store is in-memory and rebuilt during initialization.
+- DeepEval judge scores can vary between executions.
+- Evaluation runs require API calls and may incur OpenAI usage costs.
+- Experiment scripts use some hard-coded input and output filenames.
+- Saved retriever labels should be interpreted alongside the actual configuration used during each run.
